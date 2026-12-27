@@ -30,7 +30,7 @@ Every field has a default; only the ones you want to change need to appear.
 | Field | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | Master switch. Live-editable from the row's settings form. |
-| `peakRoutes` | `[{ provider: deeprelay, model: deeprelay/deepseek-v4.1-flash }]` | Ordered peak preference list. The first route with meter room is used; an exhausted route falls through to the next. Empty = no peak switching (main route all day). |
+| `peakRoutes` | `[{ provider: deeprelay, model: deeprelay/deepseek-v4.1-flash }]` | Ordered preference list. The first route with more than the allowance left is used; a route at its allowance falls through to the next. At peak the list is tried before the main route. Off-peak, with `swapBack` on, it is the fallback after the main route. Empty = the main route all day. |
 | `peakProvider` / `peakModel` / `peakReasoningEffort` | `deeprelay` / `deeprelay/deepseek-v4.1-flash` / `''` | Legacy single-route fields. Used only when `peakRoutes` is absent or empty. |
 | `offPeakProvider` | `deepseek-account` | Provider route used outside the window. |
 | `offPeakModel` | `deepseek-flash` | Model used outside the window. |
@@ -41,11 +41,11 @@ Every field has a default; only the ones you want to change need to appear.
 | `peakWindows` | `['09:00-12:00', '14:00-18:00']` | `HH:MM-HH:MM` windows. Multiple windows allowed; `22:00-02:00` crosses midnight. |
 | `peakDays` | `weekdays` | `weekdays` (Mon–Fri) or `all`. |
 | `holidays` | `[]` | Extra off-peak dates (`YYYY-MM-DD`) in `timeZone`. |
-| `quotaAdapter` | `deeprelay` | Subscription-meter reader. `none` disables the guard. |
-| `quotaProvider` | `deeprelay` | Deprecated: the guard now reads each route's own provider. |
-| `quotaApiKeyEnv` | `DEEPRELAY_API_KEY` | Credential reference holding that provider's key. |
-| `quotaBaseURL` | `https://api.deeprelay.ai` | API origin for the meter read. |
-| `minRemainingPercent` | `1` | Skip the swap when any meter has less than this left. |
+| `quotaAdapter` | `auto` | Usage guard. `auto` checks every route that has a fresh usage reading. `none` disables the guard. The legacy value `deeprelay` maps to `auto`. |
+| `quotaProvider` | `deeprelay` | Deprecated and unused: the guard reads each route's own provider. |
+| `quotaApiKeyEnv` | `DEEPRELAY_API_KEY` | Credential reference for the built-in deeprelay meter read. |
+| `quotaBaseURL` | `https://api.deeprelay.ai` | API origin for the built-in deeprelay meter read. |
+| `minRemainingPercent` | `1` | Allowance in percent: the share of each quota kept in reserve. A route is skipped when its tightest window has this much left or less. |
 
 ### Examples
 
@@ -130,7 +130,7 @@ period, the next boundary, the live route count and the last switch, and edits:
   is not in the list yet (and reports models), **−** removes a row, and
   **↑ / ↓** reorder it. With no peak rows the main route is used all day;
 - under *Schedule, quota and advanced settings*: time zone, days, windows,
-  holiday dates, the quota adapter, the remaining-percent floor, the quota
+  holiday dates, the usage guard, the allowance percent, the deeprelay
   credential reference and API origin.
 
 **Save** writes the overrides and applies them immediately (no restart).
@@ -140,33 +140,41 @@ select, so an older route is never silently dropped.
 
 ## Behaviour
 
-1. **At a boundary** the plugin computes the target route: inside a peak
-   window it walks `peakRoutes` in order; otherwise it uses the main (off-peak)
-   pair unless `swapBack` is false.
-2. **A peak route is skipped** when its provider has a subscription meter and
-   the tightest window has less than `minRemainingPercent` left. The next route
-   in the list is tried; when every route is spent, the main route is used even
-   if `swapBack` is false. A failed meter read is logged and that route is
-   treated as available. A provider with no meter adapter (anything other than
-   `deeprelay` today) is always treated as available.
-3. **Each live agent** on a managed route is moved with
+1. **The candidate list** follows the period. Inside a peak window it is
+   `peakRoutes` in order, then the main (off-peak) route. Off-peak, with
+   `swapBack` on, it is the main route, then `peakRoutes` in order. With
+   `swapBack: false` the router does nothing off-peak, as before.
+2. **The first available candidate wins.** A candidate is available when its
+   tightest usage window has more than `minRemainingPercent` left. The reading
+   comes from the dsh-usage snapshot (`provider-snapshots.json`, accepted while
+   its `updatedAt` is at most 15 minutes old). That covers percentage plans
+   such as OpenKodo (5h, 7d, month) and the deeprelay token meters. Without a
+   fresh snapshot, the built-in deeprelay adapter reads
+   `/v1/billing/subscription`. A failed read is logged and the route is
+   treated as available. A provider with no reading is treated as available.
+   When every candidate is at its allowance, the first candidate is kept.
+3. **The guard re-checks every minute.** A route that was skipped comes back
+   as soon as its window resets or its allowance drops.
+4. **Each live agent** on a managed route is moved with
    `agent.model.select()`. A new agent is routed synchronously as it is created,
    so its first step already runs on the right side.
-4. **Manual choices win.** If you change a session's model after the router set
+5. **Manual choices win.** If you change a session's model after the router set
    it, that session is never touched again for the rest of the process. Set
    `respectManualSelection: false` to keep enforcing the schedule.
-5. **The clock** is read through `Intl` in `timeZone`, so DST and
+6. **The clock** is read through `Intl` in `timeZone`, so DST and
    midnight-crossing windows are handled without offset arithmetic. The next
-   boundary is armed exactly; a five-minute safety pass catches sleep/resume
+   boundary is armed exactly; a one-minute safety pass catches sleep/resume
    drift.
 
 ## Notes and limits
 
 - Peak windows are a schedule, not a price feed. Public holidays must be listed
   in `holidays`; the plugin ships none.
-- `quotaAdapter` currently has one implementation, `deeprelay`. Adding another
-  provider is one entry in `QUOTA_ADAPTERS` in `lib/index.js`; the routing core
-  never learns a provider name.
+- The guard uses the usage readings of the dsh-usage plugin. When dsh-usage is
+  absent, or its snapshot for a provider is older than 15 minutes, only
+  deeprelay has a built-in reader; other providers count as available.
+- Adding a built-in provider reader is one entry in `QUOTA_ADAPTERS` in
+  `lib/index.js`; the routing core never learns a provider name.
 - The plugin only routes `agent` sessions through the registry. Direct
   `ctx.llm.stream()` callers (session titles, compaction) keep their own route.
 - Sessions created before the plugin started are picked up by the first pass.

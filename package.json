@@ -1,7 +1,7 @@
 {
   "name": "dsh-peak-router",
-  "version": "0.1.1",
-  "description": "Peak/off-peak model routing for DeepSeek Harness: at DeepSeek peak pricing, move live sessions to a cheaper route such as deeprelay's DeepSeek-V4.1-Flash, and optionally back off-peak. Skips the swap when the target's remaining quota is nearly spent.",
+  "version": "0.2.0",
+  "description": "Peak/off-peak model routing for DeepSeek Harness: at DeepSeek peak pricing, move live sessions to a cheaper route such as deeprelay's DeepSeek-V4.1-Flash, and optionally back off-peak. Also moves to the next route when a provider's usage window is at its allowance, and returns when the window resets.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
