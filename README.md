@@ -128,9 +128,13 @@ period, the next boundary, the live route count and the last switch, and edits:
   behaviour toggles;
 - a **Thinking level** select for the main route and for each peak route
   (`Adapter default` sends no level). The choices are the thinking levels the
-  selected model reports through the LLM catalog; a saved level is kept when
-  the catalog cannot report that model's levels, and is cleared when a new
-  model does not offer it;
+  selected model reports through the LLM registry, for every provider and
+  model; no provider, model, or level name is built in. A provider whose
+  adapter reports no reasoning metadata offers only `Adapter default`. A
+  saved level is kept when the catalog cannot report that model's levels, and
+  is cleared when a new model does not offer it. The model list is cached per
+  provider for five minutes and cleared when the registry announces a catalog
+  change;
 - the peak list is editable: **+ Add route** appends a row on a provider that
   is not in the list yet (and reports models), **−** removes a row, and
   **↑ / ↓** reorder it. With no peak rows the main route is used all day;
