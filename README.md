@@ -126,6 +126,11 @@ period, the next boundary, the live route count and the last switch, and edits:
 - the enable switch (a pill toggle like the other Web Extensions pages), the
   main (off-peak) route first, then the ordered peak list, and the two
   behaviour toggles;
+- a **Thinking level** select for the main route and for each peak route
+  (`Adapter default` sends no level). The choices are the thinking levels the
+  selected model reports through the LLM catalog; a saved level is kept when
+  the catalog cannot report that model's levels, and is cleared when a new
+  model does not offer it;
 - the peak list is editable: **+ Add route** appends a row on a provider that
   is not in the list yet (and reports models), **−** removes a row, and
   **↑ / ↓** reorder it. With no peak rows the main route is used all day;
@@ -157,7 +162,11 @@ select, so an older route is never silently dropped.
    as soon as its window resets or its allowance drops.
 4. **Each live agent** on a managed route is moved with
    `agent.model.select()`. A new agent is routed synchronously as it is created,
-   so its first step already runs on the right side.
+   so its first step already runs on the right side. A route with a thinking
+   level also applies that level when the session already uses the route's
+   model. With `respectManualSelection` on, the router leaves alone a level the
+   reader changed in the session after the router applied it, and applies a
+   new level chosen in the router settings.
 5. **Manual choices win.** If you change a session's model after the router set
    it, that session is never touched again for the rest of the process. Set
    `respectManualSelection: false` to keep enforcing the schedule.
